@@ -82,6 +82,16 @@ export class UpdateBarbershopDto {
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
+  city?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  district?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
   phone?: string;
 
   @ApiPropertyOptional()

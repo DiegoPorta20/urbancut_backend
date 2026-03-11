@@ -1,37 +1,45 @@
-# UrbanCut API — Documentación de Endpoints
+# UrbanCut API - Documentacion Completa de Endpoints
 
-> **Base URL:** `http://localhost:3000` (desarrollo) / `https://api.urbancut.pe` (producción)
->
-> **Autenticación:** JWT Bearer Token.
-> Incluir en headers: `Authorization: Bearer <accessToken>`
->
-> **Roles disponibles:** `customer` | `barbershop_owner` | `admin`
+## 1) Base y Convenciones
 
----
+- Base URL local: http://localhost:3000
+- Base URL produccion: https://api.urbancut.pe
+- Auth header: Authorization: Bearer <accessToken>
 
-## Índice
-1. [Auth](#1-auth)
-2. [Users](#2-users)
-3. [Barbershops](#3-barbershops)
-4. [Barbers](#4-barbers)
-5. [Services](#5-services)
-6. [Appointments](#6-appointments)
-7. [Payments](#7-payments)
-8. [Reviews](#8-reviews)
-9. [Promotions](#9-promotions)
-10. [Memberships](#10-memberships)
-11. [Favorites](#11-favorites)
-12. [Notifications](#12-notifications)
-13. [Uploads](#13-uploads)
+### Roles de usuario
 
----
+- customer
+- barbershop_owner
+- barber
+- admin
 
-## 1. Auth
+### Formato de respuesta global
 
-### POST `/auth/register`
-Registra un nuevo usuario. **Público.**
+Salvo endpoints de webhook y algunos 204, la API responde con este sobre global:
 
-**Body:**
+```json
+{
+  "success": true,
+  "data": {},
+  "message": "optional",
+  "timestamp": "2026-03-10T22:20:00.000Z"
+}
+```
+
+### Errores comunes
+
+- 400: Bad Request (validacion o reglas de negocio)
+- 401: Unauthorized (token faltante/invalido)
+- 403: Forbidden (rol o propiedad no permitida)
+- 404: Not Found
+- 409: Conflict
+
+## 2) Auth
+
+### POST /auth/register
+Uso: registrar usuario.
+
+Body:
 ```json
 {
   "firstName": "Diego",
@@ -43,31 +51,29 @@ Registra un nuevo usuario. **Público.**
   "acceptedTerms": true
 }
 ```
-- `role`: opcional. Valores: `customer` (default), `barbershop_owner`
-- `phone`: opcional
 
-**Response 201:**
+Respuesta (200/201):
 ```json
 {
-  "accessToken": "eyJ...",
-  "refreshToken": "eyJ...",
-  "user": {
-    "id": "uuid",
-    "email": "diego@urbancut.pe",
-    "firstName": "Diego",
-    "lastName": "Perez",
-    "role": "customer",
-    "avatarUrl": null
+  "success": true,
+  "data": {
+    "accessToken": "jwt",
+    "refreshToken": "jwt",
+    "user": {
+      "id": "uuid",
+      "email": "diego@urbancut.pe",
+      "firstName": "Diego",
+      "lastName": "Perez",
+      "role": "customer"
+    }
   }
 }
 ```
 
----
+### POST /auth/login
+Uso: login con email y password.
 
-### POST `/auth/login`
-Inicia sesión con email y contraseña. **Público.**
-
-**Body:**
+Body:
 ```json
 {
   "email": "diego@urbancut.pe",
@@ -75,148 +81,125 @@ Inicia sesión con email y contraseña. **Público.**
 }
 ```
 
-**Response 200:**
+Respuesta: misma estructura que register.
+
+### POST /auth/refresh
+Uso: refrescar access token.
+
+Body:
 ```json
 {
-  "accessToken": "eyJ...",
-  "refreshToken": "eyJ...",
-  "user": {
-    "id": "uuid",
-    "email": "diego@urbancut.pe",
-    "firstName": "Diego",
-    "lastName": "Perez",
-    "role": "customer",
-    "avatarUrl": null
+  "refreshToken": "jwt"
+}
+```
+
+Respuesta:
+```json
+{
+  "success": true,
+  "data": {
+    "accessToken": "jwt",
+    "refreshToken": "jwt"
   }
 }
 ```
 
----
+### POST /auth/logout
+Auth: JWT
+Uso: cerrar sesion.
 
-### POST `/auth/refresh`
-Renueva el access token. **Público.**
+Respuesta: 204 No Content.
 
-**Body:**
+### GET /auth/google
+Uso: iniciar OAuth Google.
+
+Respuesta: redireccion.
+
+### GET /auth/google/callback
+Uso: callback OAuth.
+
+Respuesta: tokens + usuario.
+
+### POST /auth/forgot-password
+Uso: solicitar reseteo.
+
+Body:
+```json
+{ "email": "diego@urbancut.pe" }
+```
+
+Respuesta:
 ```json
 {
-  "refreshToken": "eyJ..."
+  "success": true,
+  "data": {
+    "message": "If the email exists, a reset link has been sent."
+  }
 }
 ```
 
-**Response 200:**
+### POST /auth/reset-password
+Uso: resetear password con token.
+
+Body:
 ```json
 {
-  "accessToken": "eyJ...",
-  "refreshToken": "eyJ..."
-}
-```
-
----
-
-### POST `/auth/logout`
-Cierra sesión e invalida el refresh token. **Requiere JWT.**
-
-**Headers:** `Authorization: Bearer <accessToken>`
-
-**Response 204:** (sin cuerpo)
-
----
-
-### GET `/auth/google`
-Inicia el flujo OAuth con Google. Redirige al navegador. **Público.**
-
----
-
-### GET `/auth/google/callback`
-Callback de Google OAuth. Manejado automáticamente. **Público.**
-
----
-
-### POST `/auth/forgot-password`
-Solicita un enlace de restablecimiento de contraseña por email. **Público.**
-
-**Body:**
-```json
-{
-  "email": "diego@urbancut.pe"
-}
-```
-
-**Response 200:**
-```json
-{
-  "message": "If the email exists, a reset link has been sent."
-}
-```
-
----
-
-### POST `/auth/reset-password`
-Restablece la contraseña con un token. **Público.**
-
-**Body:**
-```json
-{
-  "token": "reset-token-string",
+  "token": "reset-token",
   "newPassword": "NuevaPass123!"
 }
 ```
 
-**Response 200:**
+Respuesta:
 ```json
 {
-  "message": "Password reset successfully."
+  "success": true,
+  "data": {
+    "message": "Password reset successfully."
+  }
 }
 ```
 
----
+## 3) Users
 
-## 2. Users
+Auth: JWT (todos)
 
-> Todos los endpoints requieren `Authorization: Bearer <accessToken>`
+### GET /users/me
+Uso: perfil del usuario autenticado.
 
-### GET `/users/me`
-Obtiene el perfil del usuario autenticado.
-
-**Response 200:**
+Respuesta:
 ```json
 {
+  "success": true,
   "data": {
     "id": "uuid",
     "firstName": "Diego",
     "lastName": "Perez",
     "email": "diego@urbancut.pe",
-    "phone": "+51999999999",
-    "role": "customer",
-    "avatarUrl": null,
-    "latitude": null,
-    "longitude": null
+    "role": "customer"
   }
 }
 ```
 
----
+### PATCH /users/me
+Uso: actualizar perfil.
 
-### PATCH `/users/me`
-Actualiza el perfil del usuario autenticado.
-
-**Body (todos opcionales):**
+Body (opcional):
 ```json
 {
   "firstName": "Diego",
   "lastName": "Perez",
   "phone": "+51999999999",
-  "avatarUrl": "https://cdn.urbancut.pe/avatars/foto.jpg",
-  "fcmToken": "firebase-token-string"
+  "avatarUrl": "https://...",
+  "fcmToken": "token"
 }
 ```
 
----
+Respuesta: usuario actualizado.
 
-### PATCH `/users/me/location`
-Actualiza la ubicación GPS del usuario.
+### PATCH /users/me/location
+Uso: actualizar ubicacion.
 
-**Body:**
+Body:
 ```json
 {
   "latitude": -12.0464,
@@ -224,58 +207,52 @@ Actualiza la ubicación GPS del usuario.
 }
 ```
 
-**Response 200:**
+Respuesta: usuario actualizado o mensaje de confirmacion.
+
+### PATCH /users/me/fcm-token
+Uso: actualizar token push.
+
+Body:
 ```json
-{ "message": "Location updated" }
+{ "fcmToken": "token" }
 ```
 
----
-
-### PATCH `/users/me/fcm-token`
-Actualiza el token de notificaciones push (Firebase).
-
-**Body:**
+Respuesta:
 ```json
 {
-  "fcmToken": "firebase-token-string"
+  "success": true,
+  "data": {
+    "message": "FCM token updated"
+  }
 }
 ```
 
-**Response 200:**
-```json
-{ "message": "FCM token updated" }
-```
+### GET /users
+Auth: JWT + rol admin
+Uso: listar usuarios.
 
----
+### GET /users/:id
+Auth: JWT + rol admin
+Uso: obtener usuario por id.
 
-### GET `/users` *(Solo admin)*
-Lista todos los usuarios.
+### DELETE /users/:id
+Auth: JWT + rol admin
+Uso: desactivar usuario.
 
----
+Respuesta: 204 No Content.
 
-### GET `/users/:id` *(Solo admin)*
-Obtiene un usuario por ID.
+## 4) Barbershops
 
----
+### POST /barbershops
+Auth: JWT + rol barbershop_owner o admin
+Uso: crear barberia.
 
-### DELETE `/users/:id` *(Solo admin)*
-Desactiva un usuario.
-
-**Response 204:** (sin cuerpo)
-
----
-
-## 3. Barbershops
-
-### POST `/barbershops`
-Registra una nueva barbería. **Requiere JWT + rol `barbershop_owner` o `admin`.**
-
-**Body:**
+Body:
 ```json
 {
   "name": "Urban Fade Studio",
-  "description": "Premium barbershop en Miraflores",
-  "address": "Av. Larco 1234, Miraflores",
+  "description": "Premium",
+  "address": "Av. Larco 1234",
   "city": "Lima",
   "district": "Miraflores",
   "latitude": -12.1191,
@@ -284,756 +261,610 @@ Registra una nueva barbería. **Requiere JWT + rol `barbershop_owner` o `admin`.
   "email": "info@urbanfade.pe",
   "membershipPlan": "basic",
   "businessHours": {
-    "monday":    { "open": "09:00", "close": "20:00", "isOpen": true },
-    "tuesday":   { "open": "09:00", "close": "20:00", "isOpen": true },
-    "wednesday": { "open": "09:00", "close": "20:00", "isOpen": true },
-    "thursday":  { "open": "09:00", "close": "20:00", "isOpen": true },
-    "friday":    { "open": "09:00", "close": "20:00", "isOpen": true },
-    "saturday":  { "open": "09:00", "close": "18:00", "isOpen": true },
-    "sunday":    { "open": "10:00", "close": "14:00", "isOpen": false }
+    "monday": { "open": "09:00", "close": "20:00", "isOpen": true }
+  },
+  "paymentSettings": {
+    "acceptedMethods": ["cash", "yape", "plin", "stripe"],
+    "yapeNumber": "+51987654321",
+    "plinNumber": "+51911222333",
+    "cashEnabled": true,
+    "cashInstructions": "Pagar en caja",
+    "settlementAccount": "Cuenta BCP: ..."
+  },
+  "bookingSettings": {
+    "minimumAdvanceHours": 2,
+    "cancellationLimitHours": 24,
+    "noShowGraceMinutes": 20,
+    "noShowEnabled": true
   }
 }
 ```
-- `membershipPlan`: opcional. Valores: `basic`, `premium`, `enterprise`
-- `businessHours`: opcional
 
----
+Respuesta: barberia creada.
 
-### GET `/barbershops` *(Público)*
-Lista todas las barberías activas con filtros.
+### GET /barbershops
+Publico
+Uso: listar barberias activas con filtros.
 
-**Query params (todos opcionales):**
-| Param | Tipo | Descripción |
-|---|---|---|
-| `search` | string | Búsqueda por nombre |
-| `city` | string | Filtrar por ciudad |
-| `district` | string | Filtrar por distrito |
-| `minRating` | number | Rating mínimo (1-5) |
-| `maxDistance` | number | Distancia máxima en km |
-| `latitude` | number | Latitud del usuario |
-| `longitude` | number | Longitud del usuario |
-| `page` | number | Página (default: 1) |
-| `limit` | number | Items por página (default: 20) |
+Query opcional:
+- search
+- city
+- district
+- minRating
+- latitude
+- longitude
+- maxDistance
+- page
+- limit
 
-**Ejemplo:** `GET /barbershops?city=Lima&district=Miraflores&page=1&limit=10`
-
----
-
-### GET `/barbershops/featured` *(Público)*
-Obtiene las barberías destacadas.
-
----
-
-### GET `/barbershops/nearby` *(Público)*
-Obtiene barberías cercanas a una ubicación.
-
-**Query params:**
-| Param | Tipo | Requerido | Descripción |
-|---|---|---|---|
-| `lat` | number | ✅ | Latitud |
-| `lng` | number | ✅ | Longitud |
-| `radius` | number | ❌ | Radio en km (default: 10) |
-
-**Ejemplo:** `GET /barbershops/nearby?lat=-12.0464&lng=-77.0428&radius=5`
-
----
-
-### GET `/barbershops/my`
-Obtiene las barberías del dueño autenticado. **Requiere JWT + rol `barbershop_owner`.**
-
----
-
-### GET `/barbershops/:id` *(Público)*
-Obtiene el detalle de una barbería.
-
-**Param:** `id` = UUID de la barbería
-
----
-
-### PATCH `/barbershops/:id`
-Actualiza una barbería. **Requiere JWT + rol `barbershop_owner` o `admin`.**
-
-**Body (todos opcionales):**
+Respuesta:
 ```json
 {
-  "name": "Urban Fade Studio V2",
-  "description": "Nueva descripción",
-  "address": "Av. Nueva 567",
-  "phone": "+51987654321",
-  "coverImageUrl": "https://cdn.urbancut.pe/barbershops/cover.jpg",
-  "logoUrl": "https://cdn.urbancut.pe/barbershops/logo.jpg",
-  "instagramHandle": "@urbanfade",
-  "businessHours": { ... }
+  "success": true,
+  "data": {
+    "data": [],
+    "total": 0,
+    "page": 1,
+    "limit": 20
+  }
 }
 ```
 
----
+### GET /barbershops/featured
+Publico
+Uso: destacadas.
 
-### PATCH `/barbershops/:id/approve` *(Solo admin)*
-Aprueba una barbería.
+### GET /barbershops/nearby
+Publico
+Uso: cercanas por geolocalizacion.
 
----
+Query:
+- lat (required)
+- lng (required)
+- radius (optional)
 
-### PATCH `/barbershops/:id/suspend` *(Solo admin)*
-Suspende una barbería.
+### GET /barbershops/my
+Auth: JWT + rol barbershop_owner
+Uso: barberias del dueno actual.
 
----
+### GET /barbershops/:id/settings
+Auth: JWT + rol barbershop_owner o admin
+Uso: obtener configuracion de pago y reserva.
 
-## 4. Barbers
+Respuesta:
+```json
+{
+  "success": true,
+  "data": {
+    "paymentSettings": {
+      "acceptedMethods": ["cash", "yape"],
+      "cashEnabled": true,
+      "yapeNumber": "+51987654321"
+    },
+    "bookingSettings": {
+      "minimumAdvanceHours": 2,
+      "cancellationLimitHours": 24,
+      "noShowGraceMinutes": 20,
+      "noShowEnabled": true
+    }
+  }
+}
+```
 
-> Base path: `/barbershops/:barbershopId/barbers`
+### GET /barbershops/:id/dashboard-owner
+Auth: JWT + rol barbershop_owner
+Uso: dashboard mobile del dueno.
 
-### POST `/barbershops/:barbershopId/barbers`
-Agrega un barbero a la barbería. **Requiere JWT + rol `barbershop_owner`.**
+Respuesta:
+```json
+{
+  "success": true,
+  "data": {
+    "cards": {
+      "appointmentsToday": 12,
+      "todayIncome": 380,
+      "totalClients": 95,
+      "rating": 4.7
+    },
+    "weeklyIncome": [
+      { "day": "L", "date": "2026-03-09", "income": 120 }
+    ],
+    "monthlySummary": {
+      "totalAppointments": 120,
+      "completed": 95,
+      "cancelled": 12,
+      "newClients": 18
+    },
+    "popularServices": [
+      { "serviceId": "uuid", "name": "Corte Clasico", "appointments": 30 }
+    ]
+  }
+}
+```
 
-**Param:** `barbershopId` = UUID de la barbería
+### GET /barbershops/:id
+Publico
+Uso: detalle de barberia.
 
-**Body:**
+### PATCH /barbershops/:id
+Auth: JWT + rol barbershop_owner o admin
+Uso: actualizar barberia y/o settings.
+
+Body: parcial del DTO de creacion.
+
+### PATCH /barbershops/:id/approve
+Auth: JWT + rol admin
+Uso: aprobar barberia.
+
+### PATCH /barbershops/:id/suspend
+Auth: JWT + rol admin
+Uso: suspender barberia.
+
+## 5) Barbers (Owner)
+
+Base path: /barbershops/:barbershopId/barbers
+
+### POST /barbershops/:barbershopId/barbers
+Auth: JWT + rol barbershop_owner
+Uso: crear barbero.
+
+Body:
 ```json
 {
   "firstName": "Carlos",
   "lastName": "Mendez",
-  "bio": "Especialista en fade y diseños",
+  "bio": "Especialista en fades",
   "yearsExperience": 5,
-  "avatarUrl": "https://cdn.urbancut.pe/barbers/carlos.jpg",
-  "workingDays": ["monday", "tuesday", "wednesday", "thursday", "friday"],
-  "workingHours": { "start": "09:00", "end": "18:00" }
-}
-```
-- `bio`, `yearsExperience`, `avatarUrl`, `workingDays`, `workingHours`: opcionales
-
----
-
-### GET `/barbershops/:barbershopId/barbers` *(Público)*
-Lista los barberos de una barbería.
-
----
-
-### GET `/barbershops/:barbershopId/barbers/:id/slots` *(Público)*
-Obtiene los slots de tiempo disponibles de un barbero para una fecha.
-
-**Query params:**
-| Param | Tipo | Requerido | Descripción |
-|---|---|---|---|
-| `date` | string | ✅ | Fecha en formato `YYYY-MM-DD` |
-| `duration` | number | ❌ | Duración en minutos (default: 30) |
-
-**Ejemplo:** `GET /barbershops/uuid/barbers/uuid/slots?date=2026-03-15&duration=30`
-
-**Response 200:**
-```json
-{
-  "data": ["09:00", "09:30", "10:00", "10:30", "11:00"]
+  "workingDays": ["monday", "tuesday"],
+  "workingHours": { "start": "09:00", "end": "18:00" },
+  "userId": "uuid-opcional-del-usuario-trabajador"
 }
 ```
 
----
+### GET /barbershops/:barbershopId/barbers
+Publico
+Uso: listar barberos de la barberia.
 
-### PATCH `/barbershops/:barbershopId/barbers/:id`
-Actualiza los datos de un barbero. **Requiere JWT + rol `barbershop_owner`.**
+### GET /barbershops/:barbershopId/barbers/:id/slots
+Publico
+Uso: slots disponibles de un barbero.
 
-**Body (todos opcionales):**
+Query:
+- date (required)
+- duration (optional, default 30)
+
+### PATCH /barbershops/:barbershopId/barbers/:id
+Auth: JWT + rol barbershop_owner
+Uso: actualizar barbero.
+
+## 6) Barber Worker
+
+Base path: /barbers/me
+Auth: JWT + rol barber
+
+### GET /barbers/me/dashboard
+Uso: dashboard del trabajador (rating, clientes, citas del dia).
+
+Query:
+- date (optional, YYYY-MM-DD)
+
+Respuesta:
 ```json
 {
-  "firstName": "Carlos",
-  "lastName": "Mendez",
-  "bio": "Nueva bio",
-  "yearsExperience": 6,
-  "avatarUrl": "https://...",
-  "workingDays": ["monday", "friday"],
-  "workingHours": { "start": "10:00", "end": "19:00" },
-  "isActive": true
-}
-```
-
----
-
-## 5. Services
-
-> Base path: `/barbershops/:barbershopId/services`
-
-### POST `/barbershops/:barbershopId/services`
-Agrega un servicio a la barbería. **Requiere JWT + rol `barbershop_owner`.**
-
-**Body:**
-```json
-{
-  "name": "Classic Cut",
-  "description": "Corte tradicional con tijera y máquina",
-  "price": 25.00,
-  "durationMinutes": 30,
-  "category": "Haircuts",
-  "imageUrl": "https://cdn.urbancut.pe/services/classic.jpg"
-}
-```
-- `description`, `category`, `imageUrl`: opcionales
-
----
-
-### GET `/barbershops/:barbershopId/services` *(Público)*
-Lista los servicios de una barbería.
-
-**Response 200:**
-```json
-{
-  "data": [
-    {
+  "success": true,
+  "data": {
+    "barber": {
       "id": "uuid",
-      "name": "Classic Cut",
-      "description": "...",
-      "price": 25.00,
-      "durationMinutes": 30,
-      "category": "Haircuts",
-      "isActive": true
-    }
-  ]
+      "firstName": "Carlos",
+      "lastName": "Mendez"
+    },
+    "cards": {
+      "rating": 4.8,
+      "totalReviews": 40,
+      "todayAppointments": 6,
+      "totalClients": 120
+    },
+    "agenda": [],
+    "clients": []
+  }
 }
 ```
 
----
+### GET /barbers/me/agenda
+Uso: agenda por fecha.
 
-### PATCH `/barbershops/:barbershopId/services/:id`
-Actualiza un servicio. **Requiere JWT + rol `barbershop_owner`.**
+Query:
+- date (optional)
 
-**Body (todos opcionales):**
+### GET /barbers/me/clients
+Uso: clientes asociados automaticamente por reservas con ese barbero.
+
+### POST /barbers/me/services
+Uso: crear servicio asociado al trabajador actual.
+
+Body:
 ```json
 {
-  "name": "Premium Cut",
-  "description": "Nueva descripción",
-  "price": 35.00,
-  "durationMinutes": 45,
-  "category": "Premium",
-  "isActive": true
+  "name": "Corte + Barba",
+  "description": "...",
+  "price": 45,
+  "durationMinutes": 60,
+  "category": "Combos",
+  "imageUrl": "https://..."
 }
 ```
 
----
+## 7) Services
 
-### DELETE `/barbershops/:barbershopId/services/:id`
-Elimina un servicio. **Requiere JWT + rol `barbershop_owner`.**
+Base path: /barbershops/:barbershopId/services
 
-**Response 204:** (sin cuerpo)
+### POST /barbershops/:barbershopId/services
+Auth: JWT + rol barbershop_owner
+Uso: crear servicio.
 
----
-
-## 6. Appointments
-
-> Todos los endpoints requieren `Authorization: Bearer <accessToken>`
-
-### POST `/appointments`
-Crea una nueva cita. **Rol `customer`.**
-
-**Body:**
+Body:
 ```json
 {
-  "barbershopId": "uuid-barbershop",
-  "barberId": "uuid-barber",
-  "serviceId": "uuid-service",
-  "appointmentDate": "2026-03-15",
+  "name": "Corte Clasico",
+  "description": "...",
+  "price": 35,
+  "durationMinutes": 40,
+  "category": "Cortes",
+  "imageUrl": "https://...",
+  "assignedBarberIds": ["uuid-barber-1", "uuid-barber-2"]
+}
+```
+
+### GET /barbershops/:barbershopId/services
+Publico
+Uso: listar servicios activos.
+
+### PATCH /barbershops/:barbershopId/services/:id
+Auth: JWT + rol barbershop_owner
+Uso: actualizar servicio.
+
+### DELETE /barbershops/:barbershopId/services/:id
+Auth: JWT + rol barbershop_owner
+Uso: desactivar servicio.
+
+Respuesta: 204 No Content.
+
+## 8) Appointments
+
+Base path: /appointments
+Auth base: JWT
+
+### POST /appointments
+Auth: rol customer
+Uso: crear cita.
+
+Body:
+```json
+{
+  "barbershopId": "uuid",
+  "barberId": "uuid",
+  "serviceId": "uuid",
+  "appointmentDate": "2026-03-20",
   "startTime": "10:00",
-  "customerNotes": "Quiero el corte clásico"
+  "customerNotes": "Quiero fade medio",
+  "paymentMethod": "cash"
 }
 ```
-- `customerNotes`: opcional
-- `startTime` formato: `HH:MM` (24h)
-- `appointmentDate` formato: `YYYY-MM-DD`
 
-**Response 201:**
+Reglas de negocio:
+- respeta minimumAdvanceHours
+- valida metodos de pago habilitados por barberia
+- valida cancellationLimitHours para cancelacion
+- valida no-show con noShowGraceMinutes
+
+### GET /appointments/my
+Auth: rol customer
+Uso: citas del cliente.
+
+Query opcional:
+- status
+- dateFrom
+- dateTo
+- page
+- limit
+
+### GET /appointments/barbershop/:barbershopId
+Auth: rol barbershop_owner
+Uso: citas de la barberia.
+
+### GET /appointments/barbershop/:barbershopId/revenue
+Auth: rol barbershop_owner
+Uso: estadisticas de ingresos.
+
+### GET /appointments/slots/:barberId
+Auth: JWT
+Uso: horarios ocupados de barbero.
+
+Query:
+- date (required)
+
+### GET /appointments/:id
+Auth: JWT
+Uso: obtener cita por id.
+
+### PATCH /appointments/:id/cancel
+Auth: rol customer
+Uso: cancelar cita por cliente.
+
+Body:
+```json
+{ "reason": "No podre asistir" }
+```
+
+### PATCH /appointments/:id/barbershop-cancel
+Auth: rol barbershop_owner
+Uso: cancelar cita por barberia.
+
+Body:
+```json
+{ "reason": "Barbero indispuesto" }
+```
+
+### PATCH /appointments/:id/complete
+Auth: rol barbershop_owner
+Uso: marcar cita completada.
+
+### PATCH /appointments/:id/no-show
+Auth: rol barbershop_owner
+Uso: marcar no-show.
+
+## 9) Payments
+
+Base path: /payments
+
+### POST /payments/initiate
+Auth: JWT + rol customer
+Uso: iniciar pago de una cita.
+
+Body:
 ```json
 {
+  "appointmentId": "uuid",
+  "provider": "cash",
+  "paymentMethodId": "pm_xxx_opcional"
+}
+```
+
+provider permitido:
+- stripe
+- mercadopago
+- yape
+- plin
+- cash
+
+Respuestas segun provider:
+
+- stripe:
+```json
+{
+  "success": true,
   "data": {
-    "id": "uuid",
-    "status": "pending",
-    "appointmentDate": "2026-03-15",
-    "startTime": "10:00",
-    "endTime": "10:30",
-    "totalPrice": 25.00,
-    "barbershop": { ... },
-    "barber": { ... },
-    "service": { ... }
+    "provider": "stripe",
+    "paymentIntentId": "pi_xxx",
+    "clientSecret": "xxx",
+    "amount": 35
   }
 }
 ```
 
----
-
-### GET `/appointments/my`
-Obtiene las citas del cliente autenticado. **Rol `customer`.**
-
-**Query params (todos opcionales):**
-| Param | Tipo | Descripción |
-|---|---|---|
-| `status` | string | Filtrar por estado: `pending`, `confirmed`, `completed`, `cancelled` |
-| `dateFrom` | string | Fecha inicio `YYYY-MM-DD` |
-| `dateTo` | string | Fecha fin `YYYY-MM-DD` |
-| `page` | number | Página (default: 1) |
-| `limit` | number | Items por página (default: 20) |
-
----
-
-### GET `/appointments/barbershop/:barbershopId`
-Obtiene las citas de una barbería. **Rol `barbershop_owner`.**
-
-**Query params:** iguales a los de `/appointments/my`
-
----
-
-### GET `/appointments/barbershop/:barbershopId/revenue`
-Estadísticas de ingresos de una barbería. **Rol `barbershop_owner`.**
-
-**Response 200:**
+- mercadopago:
 ```json
 {
+  "success": true,
   "data": {
-    "totalRevenue": 1250.00,
-    "totalAppointments": 50,
-    "completedAppointments": 45,
-    "cancelledAppointments": 5
+    "provider": "mercadopago",
+    "preferenceId": "xxx",
+    "initPoint": "https://...",
+    "sandboxInitPoint": "https://...",
+    "amount": 35
   }
 }
 ```
 
----
-
-### GET `/appointments/slots/:barberId`
-Obtiene los slots ocupados de un barbero en una fecha. **Requiere JWT.**
-
-**Query params:**
-| Param | Tipo | Requerido |
-|---|---|---|
-| `date` | string `YYYY-MM-DD` | ✅ |
-
-**Ejemplo:** `GET /appointments/slots/uuid-barber?date=2026-03-15`
-
----
-
-### GET `/appointments/:id`
-Obtiene el detalle de una cita por ID. **Requiere JWT.**
-
----
-
-### PATCH `/appointments/:id/cancel`
-Cancela una cita (por el cliente). **Rol `customer`.**
-
-**Body (opcional):**
+- yape/plin:
 ```json
 {
-  "reason": "Motivo de cancelación"
-}
-```
-
----
-
-### PATCH `/appointments/:id/barbershop-cancel`
-Cancela una cita (por la barbería). **Rol `barbershop_owner`.**
-
-**Body (opcional):**
-```json
-{
-  "reason": "Motivo de cancelación"
-}
-```
-
----
-
-### PATCH `/appointments/:id/complete`
-Marca una cita como completada. **Rol `barbershop_owner`.**
-
----
-
-## 7. Payments
-
-### POST `/payments/initiate`
-Inicia el pago de una cita. **Requiere JWT + rol `customer`.**
-
-**Body:**
-```json
-{
-  "appointmentId": "uuid-appointment",
-  "provider": "stripe",
-  "paymentMethodId": "pm_card_visa"
-}
-```
-- `provider`: `stripe` | `mercadopago` | `yape` | `plin`
-- `paymentMethodId`: opcional (requerido para Stripe)
-
-**Response 200:**
-```json
-{
+  "success": true,
   "data": {
-    "paymentIntentId": "pi_...",
-    "clientSecret": "pi_..._secret_...",
-    "amount": 25.00,
-    "currency": "PEN"
+    "provider": "yape",
+    "message": "Please complete payment via YAPE",
+    "amount": 35,
+    "destination": "+51987654321",
+    "instructions": "Envia el monto...",
+    "settlementAccount": "Cuenta BCP: ..."
   }
 }
 ```
 
----
-
-### POST `/payments/stripe/webhook` *(Público — solo para Stripe)*
-Webhook de Stripe para confirmación de pagos. Uso interno.
-
-**Headers:** `stripe-signature: <firma-de-stripe>`
-
----
-
-### POST `/payments/mercadopago/webhook` *(Público — solo para MercadoPago)*
-Webhook de MercadoPago. Uso interno.
-
----
-
-### GET `/payments/appointment/:appointmentId`
-Obtiene los pagos asociados a una cita. **Requiere JWT.**
-
----
-
-## 8. Reviews
-
-### POST `/reviews`
-Crea una reseña para una cita completada. **Requiere JWT + rol `customer`.**
-
-**Body:**
+- cash:
 ```json
 {
-  "appointmentId": "uuid-appointment",
+  "success": true,
+  "data": {
+    "provider": "cash",
+    "amount": 35,
+    "message": "Appointment confirmed. Payment will be collected in cash at the barbershop.",
+    "instructions": "Paga en efectivo al llegar..."
+  }
+}
+```
+
+### POST /payments/stripe/webhook
+Publico
+Uso: webhook Stripe.
+
+### POST /payments/mercadopago/webhook
+Publico
+Uso: webhook MercadoPago.
+
+### GET /payments/appointment/:appointmentId
+Auth: JWT
+Uso: listar pagos de una cita.
+
+## 10) Reviews
+
+Base path: /reviews
+
+### POST /reviews
+Auth: JWT + rol customer
+Uso: crear resena de cita completada.
+
+Body:
+```json
+{
+  "appointmentId": "uuid",
   "rating": 5,
-  "comment": "Excelente servicio, muy recomendado",
-  "tags": ["puntual", "buen-trato", "buen-corte"]
-}
-```
-- `comment`: opcional
-- `tags`: opcional. Array de strings
-
----
-
-### GET `/reviews/barbershop/:id` *(Público)*
-Obtiene las reseñas de una barbería.
-
-**Param:** `id` = UUID de la barbería
-
-**Response 200:**
-```json
-{
-  "data": [
-    {
-      "id": "uuid",
-      "rating": 5,
-      "comment": "Excelente servicio",
-      "tags": ["puntual"],
-      "customer": { "firstName": "Diego", "avatarUrl": null },
-      "createdAt": "2026-03-08T10:00:00Z"
-    }
-  ]
+  "comment": "Excelente",
+  "images": ["https://..."],
+  "isPublic": true
 }
 ```
 
----
+### GET /reviews/barbershop/:id
+Publico
+Uso: listar resenas por barberia.
 
-## 9. Promotions
+## 11) Promotions
 
-### POST `/promotions/barbershop/:barbershopId`
-Crea una promoción para una barbería. **Requiere JWT + rol `barbershop_owner`.**
+Base path: /promotions
 
-**Body:**
+### POST /promotions/barbershop/:barbershopId
+Auth: JWT + rol barbershop_owner
+Uso: crear promocion.
+
+### GET /promotions/active
+Publico
+Uso: promociones activas.
+
+### GET /promotions/barbershop/:barbershopId
+Publico
+Uso: promociones de una barberia.
+
+### DELETE /promotions/:id
+Auth: JWT + rol barbershop_owner
+Uso: desactivar promocion.
+
+## 12) Favorites
+
+Base path: /favorites
+Auth: JWT
+
+### POST /favorites/:barbershopId
+Uso: agregar favorito.
+
+### DELETE /favorites/:barbershopId
+Uso: quitar favorito.
+
+### GET /favorites
+Uso: listar favoritos del usuario.
+
+### GET /favorites/:barbershopId/check
+Uso: validar si ya esta en favoritos.
+
+Respuesta tipica:
 ```json
 {
-  "title": "20% OFF en cortes",
-  "description": "Descuento especial de temporada",
-  "discountType": "percentage",
-  "discountValue": 20,
-  "startDate": "2026-03-10",
-  "endDate": "2026-03-31",
-  "imageUrl": "https://cdn.urbancut.pe/promotions/promo.jpg"
-}
-```
-
----
-
-### GET `/promotions/active` *(Público)*
-Obtiene todas las promociones activas.
-
----
-
-### GET `/promotions/barbershop/:barbershopId` *(Público)*
-Obtiene las promociones de una barbería específica.
-
----
-
-### DELETE `/promotions/:id`
-Desactiva una promoción. **Requiere JWT + rol `barbershop_owner`.**
-
----
-
-## 10. Memberships
-
-### GET `/memberships/plans` *(Público)*
-Obtiene todos los planes de membresía disponibles.
-
-**Response 200:**
-```json
-{
-  "data": [
-    { "plan": "basic", "price": 49.99, "features": [...] },
-    { "plan": "premium", "price": 99.99, "features": [...] },
-    { "plan": "enterprise", "price": 199.99, "features": [...] }
-  ]
-}
-```
-
----
-
-### GET `/memberships/barbershop/:barbershopId`
-Historial de membresías de una barbería. **Requiere JWT.**
-
----
-
-### GET `/memberships/barbershop/:barbershopId/active`
-Membresía activa de una barbería. **Requiere JWT.**
-
----
-
-### POST `/memberships/barbershop/:barbershopId/subscribe`
-Suscribe una barbería a un plan. **Requiere JWT.**
-
-**Body:**
-```json
-{
-  "plan": "premium",
-  "paymentReference": "ref-pago-externo"
-}
-```
-- `plan`: `basic` | `premium` | `enterprise`
-- `paymentReference`: opcional
-
----
-
-## 11. Favorites
-
-> Todos los endpoints requieren `Authorization: Bearer <accessToken>`
-
-### POST `/favorites/:barbershopId`
-Agrega una barbería a favoritos.
-
----
-
-### DELETE `/favorites/:barbershopId`
-Elimina una barbería de favoritos.
-
----
-
-### GET `/favorites`
-Obtiene la lista de barberías favoritas del usuario autenticado.
-
-**Response 200:**
-```json
-{
-  "data": [
-    {
-      "id": "uuid",
-      "barbershop": {
-        "id": "uuid",
-        "name": "Urban Fade Studio",
-        "logoUrl": "...",
-        "rating": 4.8
-      }
-    }
-  ]
-}
-```
-
----
-
-### GET `/favorites/:barbershopId/check`
-Verifica si una barbería está en favoritos.
-
-**Response 200:**
-```json
-{
-  "isFavorite": true
-}
-```
-
----
-
-## 12. Notifications
-
-> Todos los endpoints requieren `Authorization: Bearer <accessToken>`
-
-### GET `/notifications`
-Obtiene todas las notificaciones del usuario autenticado.
-
-**Response 200:**
-```json
-{
-  "data": [
-    {
-      "id": "uuid",
-      "title": "Cita confirmada",
-      "body": "Tu cita del 15 de marzo ha sido confirmada",
-      "isRead": false,
-      "type": "appointment_confirmed",
-      "createdAt": "2026-03-08T10:00:00Z"
-    }
-  ]
-}
-```
-
----
-
-### GET `/notifications/unread-count`
-Obtiene el conteo de notificaciones no leídas.
-
-**Response 200:**
-```json
-{
-  "count": 3
-}
-```
-
----
-
-### PATCH `/notifications/:id/read`
-Marca una notificación como leída.
-
----
-
-### PATCH `/notifications/read-all`
-Marca todas las notificaciones como leídas.
-
----
-
-## 13. Uploads
-
-> Todos los endpoints requieren `Authorization: Bearer <accessToken>`
-
-### POST `/uploads/image/:folder`
-Sube una imagen a S3. **Content-Type: `multipart/form-data`**
-
-**Param:** `folder` = `avatars` | `barbershops` | `barbers` | `services` | `promotions`
-
-**Form data:**
-| Campo | Tipo | Descripción |
-|---|---|---|
-| `file` | File | Imagen a subir (jpg, png, webp) |
-
-**Response 201:**
-```json
-{
+  "success": true,
   "data": {
-    "url": "https://cdn.urbancut.pe/avatars/uuid-filename.jpg",
-    "key": "avatars/uuid-filename.jpg"
+    "isFavorite": true
   }
 }
 ```
 
-**Ejemplo en Flutter:**
-```dart
-var request = http.MultipartRequest('POST', Uri.parse('$baseUrl/uploads/image/avatars'));
-request.headers['Authorization'] = 'Bearer $token';
-request.files.add(await http.MultipartFile.fromPath('file', imagePath));
-var response = await request.send();
-```
+## 13) Memberships
 
----
+Base path: /memberships
 
-### GET `/uploads/presigned-url`
-Obtiene una URL pre-firmada para subir directamente a S3 desde Flutter.
+### GET /memberships/plans
+Publico
+Uso: obtener planes disponibles.
 
-**Query params:**
-| Param | Tipo | Requerido | Descripción |
-|---|---|---|---|
-| `folder` | string | ✅ | `avatars` \| `barbershops` \| `barbers` \| `services` \| `promotions` |
-| `contentType` | string | ✅ | Ej: `image/jpeg` |
-| `ext` | string | ✅ | Extensión: `jpg`, `png`, `webp` |
+### GET /memberships/barbershop/:barbershopId
+Auth: JWT
+Uso: historial de membresias de la barberia.
 
-**Ejemplo:** `GET /uploads/presigned-url?folder=avatars&contentType=image/jpeg&ext=jpg`
+### GET /memberships/barbershop/:barbershopId/active
+Auth: JWT
+Uso: membresia activa.
 
-**Response 200:**
+### POST /memberships/barbershop/:barbershopId/subscribe
+Auth: JWT
+Uso: suscribir barberia.
+
+Body:
 ```json
 {
+  "plan": "basic",
+  "paymentReference": "opcional"
+}
+```
+
+## 14) Notifications
+
+Base path: /notifications
+Auth: JWT
+
+### GET /notifications
+Uso: listar notificaciones del usuario.
+
+### GET /notifications/unread-count
+Uso: contar no leidas.
+
+### PATCH /notifications/:id/read
+Uso: marcar una como leida.
+
+### PATCH /notifications/read-all
+Uso: marcar todas como leidas.
+
+## 15) Uploads
+
+Base path: /uploads
+Auth: JWT
+
+### POST /uploads/image/:folder
+Uso: subir imagen con multipart/form-data.
+
+- field del archivo: file
+- folders validos: avatars, barbershops, barbers, services, promotions
+
+Respuesta tipica:
+```json
+{
+  "success": true,
   "data": {
-    "uploadUrl": "https://s3.amazonaws.com/...",
-    "fileUrl": "https://cdn.urbancut.pe/avatars/uuid.jpg",
-    "key": "avatars/uuid.jpg",
-    "expiresIn": 300
+    "url": "https://...",
+    "key": "services/uuid.png"
   }
 }
 ```
 
----
+### GET /uploads/presigned-url
+Uso: obtener URL prefirmada para subida directa.
 
-### DELETE `/uploads/:key`
-Elimina un archivo de S3.
+Query:
+- folder (required)
+- contentType (required)
+- ext (required)
 
-**Param:** `key` = la clave del archivo (URL-encoded si contiene `/`)
+### DELETE /uploads/:key
+Uso: eliminar archivo por key (URL-encoded).
 
-**Ejemplo:** `DELETE /uploads/avatars%2Fuuid.jpg`
+## 16) Recomendaciones para Mobile
 
-**Response 200:** `{ "message": "File deleted" }`
+- Guardar accessToken y refreshToken.
+- Si 401, llamar /auth/refresh y reintentar.
+- Para dashboard dueno usar /barbershops/:id/dashboard-owner.
+- Para dashboard trabajador usar /barbers/me/dashboard.
+- Antes de reservar, consultar /barbershops/:id/settings para mostrar reglas y metodos de pago.
 
----
+## 17) Changelog rapido (Marzo 2026)
 
-## Manejo de Errores
-
-Todas las respuestas de error siguen este formato:
-
-```json
-{
-  "statusCode": 400,
-  "message": "Descripción del error",
-  "error": "Bad Request",
-  "timestamp": "2026-03-08T10:00:00Z",
-  "path": "/auth/register"
-}
-```
-
-**Códigos comunes:**
-| Código | Descripción |
-|---|---|
-| `400` | Datos inválidos en el body |
-| `401` | Token expirado o inválido |
-| `403` | Sin permisos para esta acción |
-| `404` | Recurso no encontrado |
-| `409` | Conflicto (ej: email ya registrado) |
-| `422` | Entidad no procesable |
-| `500` | Error interno del servidor |
-
----
-
-## Flujo típico en Flutter
-
-### 1. Login y almacenamiento de tokens
-```dart
-// POST /auth/login
-final res = await http.post(Uri.parse('$base/auth/login'), body: {...});
-final data = jsonDecode(res.body);
-final accessToken = data['accessToken'];
-final refreshToken = data['refreshToken'];
-// Guardar en FlutterSecureStorage
-```
-
-### 2. Agregar el token en cada request
-```dart
-headers: {
-  'Authorization': 'Bearer $accessToken',
-  'Content-Type': 'application/json',
-}
-```
-
-### 3. Renovar token cuando expire (401)
-```dart
-// POST /auth/refresh
-final res = await http.post(Uri.parse('$base/auth/refresh'),
-  body: jsonEncode({'refreshToken': refreshToken}));
-final newToken = jsonDecode(res.body)['accessToken'];
-```
-
-### 4. Flujo de reserva de cita
-1. `GET /barbershops?city=Lima` — listar barberías
-2. `GET /barbershops/:id` — detalle de barbería
-3. `GET /barbershops/:id/services` — ver servicios
-4. `GET /barbershops/:id/barbers` — ver barberos
-5. `GET /barbershops/:id/barbers/:barberId/slots?date=YYYY-MM-DD` — ver slots disponibles
-6. `POST /appointments` — crear la cita
-7. `POST /payments/initiate` — iniciar el pago
+- Se agrego rol barber.
+- Se agrego configuracion de pagos y reserva por barberia.
+- Se agrego no-show configurable.
+- Se agregaron endpoints mobile para dashboard owner y barber worker.

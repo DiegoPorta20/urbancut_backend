@@ -35,6 +35,9 @@ export class Service {
   @Column({ length: 100, nullable: true })
   category: string;
 
+  @Column({ type: 'json', nullable: true })
+  assignedBarberIds: string[] | null;
+
   @ManyToOne(() => Barbershop, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'barbershopId' })
   barbershop: Barbershop;

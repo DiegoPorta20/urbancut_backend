@@ -73,6 +73,24 @@ export class BarbershopsController {
     return this.barbershopsService.findByOwner(user.id);
   }
 
+  @Get(':id/settings')
+  @ApiBearerAuth()
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(UserRole.BARBERSHOP_OWNER, UserRole.ADMIN)
+  @ApiOperation({ summary: 'Get payment and booking settings for a barbershop' })
+  getSettings(@Param('id') id: string) {
+    return this.barbershopsService.getSettingsById(id);
+  }
+
+  @Get(':id/dashboard-owner')
+  @ApiBearerAuth()
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(UserRole.BARBERSHOP_OWNER)
+  @ApiOperation({ summary: 'Get mobile dashboard data for barbershop owner' })
+  getOwnerDashboard(@Param('id') id: string, @CurrentUser() user: User) {
+    return this.barbershopsService.getOwnerDashboard(id, user.id);
+  }
+
   @Get(':id')
   @Public()
   @ApiOperation({ summary: 'Get barbershop details' })

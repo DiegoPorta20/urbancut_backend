@@ -111,4 +111,11 @@ export class AppointmentsController {
   complete(@Param('id') id: string, @CurrentUser() user: User) {
     return this.appointmentsService.complete(id, user.id);
   }
+
+  @Patch(':id/no-show')
+  @Roles(UserRole.BARBERSHOP_OWNER)
+  @ApiOperation({ summary: 'Mark appointment as no-show' })
+  markNoShow(@Param('id') id: string, @CurrentUser() user: User) {
+    return this.appointmentsService.markNoShow(id, user.id);
+  }
 }

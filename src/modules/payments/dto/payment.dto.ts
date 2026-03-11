@@ -12,6 +12,7 @@ export enum PaymentProvider {
   MERCADOPAGO = 'mercadopago',
   YAPE = 'yape',
   PLIN = 'plin',
+  CASH = 'cash',
 }
 
 export class InitiatePaymentDto {

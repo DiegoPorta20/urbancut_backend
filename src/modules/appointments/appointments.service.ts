@@ -5,7 +5,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Appointment } from './entities/appointment.entity';
 import {
   CreateAppointmentDto,
@@ -15,6 +15,8 @@ import { AppointmentStatus } from './enums/appointment-status.enum';
 import { ServicesService } from '../services/services.service';
 import { BarbersService } from '../barbers/barbers.service';
 import { ConfigService } from '@nestjs/config';
+import { BarbershopsService } from '../barbershops/barbershops.service';
+import { PaymentMethod } from './enums/payment-method.enum';
 
 @Injectable()
 export class AppointmentsService {
@@ -23,15 +25,47 @@ export class AppointmentsService {
     private readonly appointmentsRepository: Repository<Appointment>,
     private readonly servicesService: ServicesService,
     private readonly barbersService: BarbersService,
+    private readonly barbershopsService: BarbershopsService,
     private readonly configService: ConfigService,
   ) {}
 
   async create(customerId: string, dto: CreateAppointmentDto): Promise<Appointment> {
     const service = await this.servicesService.findOne(dto.serviceId);
     const barber = await this.barbersService.findOne(dto.barberId);
+    const barbershop = await this.barbershopsService.findOne(dto.barbershopId);
+    const bookingSettings = this.barbershopsService.getBookingSettings(barbershop);
+    const paymentSettings = this.barbershopsService.getPaymentSettings(barbershop);
 
     if (barber.barbershopId !== dto.barbershopId) {
       throw new BadRequestException('Barber does not belong to this barbershop');
+    }
+    if (service.barbershopId !== dto.barbershopId) {
+      throw new BadRequestException('Service does not belong to this barbershop');
+    }
+    if (
+      service.assignedBarberIds?.length &&
+      !service.assignedBarberIds.includes(dto.barberId)
+    ) {
+      throw new BadRequestException('This service is not assigned to the selected barber');
+    }
+
+    const selectedPaymentMethod = dto.paymentMethod ?? paymentSettings.acceptedMethods[0] ?? PaymentMethod.CASH;
+    if (!paymentSettings.acceptedMethods.includes(selectedPaymentMethod)) {
+      throw new BadRequestException('Selected payment method is not available for this barbershop');
+    }
+    if (selectedPaymentMethod === PaymentMethod.CASH && !paymentSettings.cashEnabled) {
+      throw new BadRequestException('Cash payments are disabled for this barbershop');
+    }
+
+    const now = new Date();
+    const appointmentDateTime = new Date(`${dto.appointmentDate}T${dto.startTime}:00`);
+    const hoursUntilAppointment =
+      (appointmentDateTime.getTime() - now.getTime()) / (1000 * 60 * 60);
+
+    if (hoursUntilAppointment < bookingSettings.minimumAdvanceHours) {
+      throw new BadRequestException(
+        `Appointments must be booked at least ${bookingSettings.minimumAdvanceHours} hour(s) in advance`,
+      );
     }
 
     // Calculate end time
@@ -76,7 +110,12 @@ export class AppointmentsService {
       price: service.price,
       commissionAmount,
       customerNotes: dto.customerNotes,
-      status: AppointmentStatus.PENDING_PAYMENT,
+      paymentMethod: selectedPaymentMethod,
+      status:
+        selectedPaymentMethod === PaymentMethod.CASH
+          ? AppointmentStatus.CONFIRMED
+          : AppointmentStatus.PENDING_PAYMENT,
+      confirmedAt: selectedPaymentMethod === PaymentMethod.CASH ? new Date() : undefined,
     });
 
     return this.appointmentsRepository.save(appointment);
@@ -162,12 +201,16 @@ export class AppointmentsService {
     if (![AppointmentStatus.PENDING_PAYMENT, AppointmentStatus.CONFIRMED].includes(appointment.status)) {
       throw new BadRequestException('Cannot cancel this appointment');
     }
-    // 24h cancellation rule
+    const barbershop = await this.barbershopsService.findOne(appointment.barbershopId);
+    const bookingSettings = this.barbershopsService.getBookingSettings(barbershop);
+
     const now = new Date();
     const appointmentDateTime = new Date(`${appointment.appointmentDate}T${appointment.startTime}`);
     const hoursUntil = (appointmentDateTime.getTime() - now.getTime()) / (1000 * 60 * 60);
-    if (hoursUntil < 24) {
-      throw new BadRequestException('Cancellations must be made at least 24 hours in advance');
+    if (hoursUntil < bookingSettings.cancellationLimitHours) {
+      throw new BadRequestException(
+        `Cancellations must be made at least ${bookingSettings.cancellationLimitHours} hour(s) in advance`,
+      );
     }
     appointment.status = AppointmentStatus.CANCELLED_BY_CUSTOMER;
     appointment.cancellationReason = reason ?? null;
@@ -192,6 +235,38 @@ export class AppointmentsService {
       throw new ForbiddenException('You do not own the barbershop for this appointment');
     }
     appointment.status = AppointmentStatus.COMPLETED;
+    appointment.completedAt = new Date();
+    return this.appointmentsRepository.save(appointment);
+  }
+
+  async markNoShow(id: string, ownerId: string): Promise<Appointment> {
+    const appointment = await this.findOne(id);
+    if (appointment.barbershop.ownerId !== ownerId) {
+      throw new ForbiddenException('You do not own the barbershop for this appointment');
+    }
+
+    if (![AppointmentStatus.CONFIRMED, AppointmentStatus.IN_PROGRESS].includes(appointment.status)) {
+      throw new BadRequestException('Only active appointments can be marked as no-show');
+    }
+
+    const barbershop = await this.barbershopsService.findOne(appointment.barbershopId);
+    const bookingSettings = this.barbershopsService.getBookingSettings(barbershop);
+    if (!bookingSettings.noShowEnabled) {
+      throw new BadRequestException('No-show logic is disabled for this barbershop');
+    }
+
+    const appointmentStart = new Date(`${appointment.appointmentDate}T${appointment.startTime}:00`);
+    const minNoShowTime = new Date(
+      appointmentStart.getTime() + bookingSettings.noShowGraceMinutes * 60 * 1000,
+    );
+
+    if (new Date() < minNoShowTime) {
+      throw new BadRequestException(
+        `No-show can be marked after ${bookingSettings.noShowGraceMinutes} minutes from start time`,
+      );
+    }
+
+    appointment.status = AppointmentStatus.NO_SHOW;
     appointment.completedAt = new Date();
     return this.appointmentsRepository.save(appointment);
   }

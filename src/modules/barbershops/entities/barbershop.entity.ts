@@ -10,6 +10,24 @@ import {
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 import { MembershipPlan, BarbershopStatus } from '../enums/barbershop.enum';
+import { PaymentMethod } from '../../appointments/enums/payment-method.enum';
+
+export interface BarbershopPaymentSettings {
+  acceptedMethods: PaymentMethod[];
+  yapeNumber?: string;
+  plinNumber?: string;
+  cardProcessor?: string;
+  settlementAccount?: string;
+  cashEnabled: boolean;
+  cashInstructions?: string;
+}
+
+export interface BarbershopBookingSettings {
+  minimumAdvanceHours: number;
+  cancellationLimitHours: number;
+  noShowGraceMinutes: number;
+  noShowEnabled: boolean;
+}
 
 @Entity('barbershops')
 export class Barbershop {
@@ -37,10 +55,10 @@ export class Barbershop {
   @Column({ length: 100 })
   district: string;
 
-  @Column({ type: 'decimal', precision: 10, scale: 8 })
+  @Column({ type: 'decimal', precision: 10, scale: 8, nullable: true  })
   latitude: number;
 
-  @Column({ type: 'decimal', precision: 11, scale: 8 })
+  @Column({ type: 'decimal', precision: 11, scale: 8, nullable: true })
   longitude: number;
 
   @Column({ length: 20, nullable: true })
@@ -80,6 +98,12 @@ export class Barbershop {
 
   @Column({ nullable: true, type: 'json' })
   businessHours: Record<string, { open: string; close: string; isOpen: boolean }>;
+
+  @Column({ nullable: true, type: 'json' })
+  paymentSettings: BarbershopPaymentSettings | null;
+
+  @Column({ nullable: true, type: 'json' })
+  bookingSettings: BarbershopBookingSettings | null;
 
   @Column({ nullable: true, length: 100 })
   instagramHandle: string;

@@ -8,6 +8,7 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { Barbershop } from '../../barbershops/entities/barbershop.entity';
+import { User } from '../../users/entities/user.entity';
 
 @Entity('barbers')
 export class Barber {
@@ -50,6 +51,13 @@ export class Barber {
 
   @Column()
   barbershopId: string;
+
+  @ManyToOne(() => User, { eager: true, nullable: true })
+  @JoinColumn({ name: 'userId' })
+  user: User | null;
+
+  @Column({ nullable: true, unique: true })
+  userId: string | null;
 
   @CreateDateColumn()
   createdAt: Date;

@@ -4,8 +4,12 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, SelectQueryBuilder } from 'typeorm';
-import { Barbershop } from './entities/barbershop.entity';
+import { Repository } from 'typeorm';
+import {
+  Barbershop,
+  BarbershopBookingSettings,
+  BarbershopPaymentSettings,
+} from './entities/barbershop.entity';
 import {
   CreateBarbershopDto,
   UpdateBarbershopDto,
@@ -13,19 +17,79 @@ import {
 } from './dto/barbershop.dto';
 import { BarbershopStatus } from './enums/barbershop.enum';
 import { User } from '../users/entities/user.entity';
+import { PaymentMethod } from '../appointments/enums/payment-method.enum';
+import { Appointment } from '../appointments/entities/appointment.entity';
+import { AppointmentStatus } from '../appointments/enums/appointment-status.enum';
+import { Service } from '../services/entities/service.entity';
 
 @Injectable()
 export class BarbershopsService {
   constructor(
     @InjectRepository(Barbershop)
     private readonly barbershopsRepository: Repository<Barbershop>,
+    @InjectRepository(Appointment)
+    private readonly appointmentsRepository: Repository<Appointment>,
   ) {}
 
+  private getDefaultPaymentSettings(): BarbershopPaymentSettings {
+    return {
+      acceptedMethods: [PaymentMethod.CASH],
+      cashEnabled: true,
+      cardProcessor: 'stripe',
+      cashInstructions: 'Paga en caja al llegar al local.',
+    };
+  }
+
+  private getDefaultBookingSettings(): BarbershopBookingSettings {
+    return {
+      minimumAdvanceHours: 2,
+      cancellationLimitHours: 24,
+      noShowGraceMinutes: 20,
+      noShowEnabled: true,
+    };
+  }
+
+  getPaymentSettings(barbershop: Barbershop): BarbershopPaymentSettings {
+    return {
+      ...this.getDefaultPaymentSettings(),
+      ...(barbershop.paymentSettings ?? {}),
+    };
+  }
+
+  getBookingSettings(barbershop: Barbershop): BarbershopBookingSettings {
+    return {
+      ...this.getDefaultBookingSettings(),
+      ...(barbershop.bookingSettings ?? {}),
+    };
+  }
+
+  async getSettingsById(barbershopId: string): Promise<{
+    paymentSettings: BarbershopPaymentSettings;
+    bookingSettings: BarbershopBookingSettings;
+  }> {
+    const barbershop = await this.findOne(barbershopId);
+    return {
+      paymentSettings: this.getPaymentSettings(barbershop),
+      bookingSettings: this.getBookingSettings(barbershop),
+    };
+  }
+
   async create(owner: User, dto: CreateBarbershopDto): Promise<Barbershop> {
+    const defaultPaymentSettings = this.getDefaultPaymentSettings();
+    const defaultBookingSettings = this.getDefaultBookingSettings();
+
     const barbershop = this.barbershopsRepository.create({
       ...dto,
       ownerId: owner.id,
       status: BarbershopStatus.PENDING,
+      paymentSettings: {
+        ...defaultPaymentSettings,
+        ...(dto.paymentSettings ?? {}),
+      },
+      bookingSettings: {
+        ...defaultBookingSettings,
+        ...(dto.bookingSettings ?? {}),
+      },
     });
     return this.barbershopsRepository.save(barbershop);
   }
@@ -118,7 +182,26 @@ export class BarbershopsService {
     if (barbershop.ownerId !== ownerId) {
       throw new ForbiddenException('You do not own this barbershop');
     }
-    Object.assign(barbershop, dto);
+
+    const nextPaymentSettings = dto.paymentSettings
+      ? {
+          ...this.getPaymentSettings(barbershop),
+          ...dto.paymentSettings,
+        }
+      : barbershop.paymentSettings;
+
+    const nextBookingSettings = dto.bookingSettings
+      ? {
+          ...this.getBookingSettings(barbershop),
+          ...dto.bookingSettings,
+        }
+      : barbershop.bookingSettings;
+
+    Object.assign(barbershop, {
+      ...dto,
+      paymentSettings: nextPaymentSettings,
+      bookingSettings: nextBookingSettings,
+    });
     return this.barbershopsRepository.save(barbershop);
   }
 
@@ -144,5 +227,151 @@ export class BarbershopsService {
       order: { averageRating: 'DESC' },
       take: 10,
     });
+  }
+
+  async getOwnerDashboard(barbershopId: string, ownerId: string) {
+    const barbershop = await this.findOne(barbershopId);
+    if (barbershop.ownerId !== ownerId) {
+      throw new ForbiddenException('You do not own this barbershop');
+    }
+
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10);
+    const day = now.getDay();
+    const mondayOffset = day === 0 ? -6 : 1 - day;
+    const monday = new Date(now);
+    monday.setDate(now.getDate() + mondayOffset);
+    monday.setHours(0, 0, 0, 0);
+
+    const weekDates = Array.from({ length: 7 }).map((_, index) => {
+      const date = new Date(monday);
+      date.setDate(monday.getDate() + index);
+      return date.toISOString().slice(0, 10);
+    });
+
+    const appointmentsToday = await this.appointmentsRepository.count({
+      where: {
+        barbershopId,
+        appointmentDate: today,
+      },
+    });
+
+    const todayIncomeRaw = await this.appointmentsRepository
+      .createQueryBuilder('a')
+      .select('SUM(a.price)', 'total')
+      .where('a.barbershopId = :barbershopId', { barbershopId })
+      .andWhere('a.appointmentDate = :today', { today })
+      .andWhere('a.status = :status', { status: AppointmentStatus.COMPLETED })
+      .getRawOne<{ total: string | null }>();
+
+    const totalClientsRaw = await this.appointmentsRepository
+      .createQueryBuilder('a')
+      .select('COUNT(DISTINCT a.customerId)', 'total')
+      .where('a.barbershopId = :barbershopId', { barbershopId })
+      .getRawOne<{ total: string | null }>();
+
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+      .toISOString()
+      .slice(0, 10);
+    const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+      .toISOString()
+      .slice(0, 10);
+
+    const monthlySummaryRaw = await this.appointmentsRepository
+      .createQueryBuilder('a')
+      .select('COUNT(a.id)', 'total')
+      .addSelect(
+        'SUM(CASE WHEN a.status = :completed THEN 1 ELSE 0 END)',
+        'completed',
+      )
+      .addSelect(
+        'SUM(CASE WHEN a.status IN (:...cancelled) THEN 1 ELSE 0 END)',
+        'cancelled',
+      )
+      .where('a.barbershopId = :barbershopId', { barbershopId })
+      .andWhere('a.appointmentDate >= :monthStart', { monthStart })
+      .andWhere('a.appointmentDate < :nextMonthStart', { nextMonthStart })
+      .setParameters({
+        completed: AppointmentStatus.COMPLETED,
+        cancelled: [
+          AppointmentStatus.CANCELLED_BY_CUSTOMER,
+          AppointmentStatus.CANCELLED_BY_BARBERSHOP,
+          AppointmentStatus.NO_SHOW,
+        ],
+      })
+      .getRawOne<{ total: string | null; completed: string | null; cancelled: string | null }>();
+
+    const newClientsRaw = await this.appointmentsRepository
+      .createQueryBuilder('a')
+      .select('COUNT(*)', 'total')
+      .where('a.barbershopId = :barbershopId', { barbershopId })
+      .andWhere(
+        `a.customerId IN (
+          SELECT firstAppointments.customerId
+          FROM (
+            SELECT customerId, MIN(appointmentDate) AS firstDate
+            FROM appointments
+            WHERE barbershopId = :barbershopId
+            GROUP BY customerId
+          ) firstAppointments
+          WHERE firstAppointments.firstDate >= :monthStart
+            AND firstAppointments.firstDate < :nextMonthStart
+        )`,
+      )
+      .setParameters({ monthStart, nextMonthStart })
+      .getRawOne<{ total: string | null }>();
+
+    const weeklyIncomeRows = await this.appointmentsRepository
+      .createQueryBuilder('a')
+      .select('a.appointmentDate', 'date')
+      .addSelect('SUM(a.price)', 'income')
+      .where('a.barbershopId = :barbershopId', { barbershopId })
+      .andWhere('a.appointmentDate IN (:...weekDates)', { weekDates })
+      .andWhere('a.status = :status', { status: AppointmentStatus.COMPLETED })
+      .groupBy('a.appointmentDate')
+      .getRawMany<{ date: string; income: string }>();
+
+    const weeklyIncomeMap = new Map(weeklyIncomeRows.map((row) => [row.date, Number(row.income)]));
+    const dayLabels = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+    const weeklyIncome = weekDates.map((date, index) => ({
+      day: dayLabels[index],
+      date,
+      income: weeklyIncomeMap.get(date) ?? 0,
+    }));
+
+    const popularServicesRows = await this.appointmentsRepository
+      .createQueryBuilder('a')
+      .leftJoin(Service, 's', 's.id = a.serviceId')
+      .select('a.serviceId', 'serviceId')
+      .addSelect('s.name', 'serviceName')
+      .addSelect('COUNT(a.id)', 'appointments')
+      .where('a.barbershopId = :barbershopId', { barbershopId })
+      .andWhere('a.status = :status', { status: AppointmentStatus.COMPLETED })
+      .groupBy('a.serviceId')
+      .addGroupBy('s.name')
+      .orderBy('appointments', 'DESC')
+      .limit(5)
+      .getRawMany<{ serviceId: string; serviceName: string; appointments: string }>();
+
+    return {
+      cards: {
+        appointmentsToday,
+        todayIncome: Number(todayIncomeRaw?.total ?? 0),
+        totalClients: Number(totalClientsRaw?.total ?? 0),
+        rating: Number(barbershop.averageRating ?? 0),
+      },
+      weeklyIncome,
+      monthlySummary: {
+        totalAppointments: Number(monthlySummaryRaw?.total ?? 0),
+        completed: Number(monthlySummaryRaw?.completed ?? 0),
+        cancelled: Number(monthlySummaryRaw?.cancelled ?? 0),
+        newClients: Number(newClientsRaw?.total ?? 0),
+      },
+      popularServices: popularServicesRows.map((row) => ({
+        serviceId: row.serviceId,
+        name: row.serviceName,
+        appointments: Number(row.appointments),
+      })),
+    };
   }
 }

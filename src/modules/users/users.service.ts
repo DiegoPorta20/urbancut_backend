@@ -18,7 +18,14 @@ export class UsersService {
     if (existingUser) {
       throw new ConflictException('Email already registered');
     }
-    const user = this.usersRepository.create(createUserDto);
+    const user = this.usersRepository.create({
+      firstName: createUserDto.firstName,
+      lastName: createUserDto.lastName,
+      email: createUserDto.email,
+      password: createUserDto.password ?? undefined,
+      role: createUserDto.role,
+      phone: createUserDto.phone,
+    });
     return this.usersRepository.save(user);
   }
 

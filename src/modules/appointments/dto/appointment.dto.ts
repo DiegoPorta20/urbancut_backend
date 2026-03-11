@@ -1,5 +1,6 @@
 import {
   IsDateString,
+  IsEnum,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -7,6 +8,7 @@ import {
   Matches,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PaymentMethod } from '../enums/payment-method.enum';
 
 export class CreateAppointmentDto {
   @ApiProperty({ example: 'uuid-of-barbershop' })
@@ -33,6 +35,11 @@ export class CreateAppointmentDto {
   @IsString()
   @IsOptional()
   customerNotes?: string;
+
+  @ApiPropertyOptional({ enum: PaymentMethod, default: PaymentMethod.CASH })
+  @IsEnum(PaymentMethod)
+  @IsOptional()
+  paymentMethod?: PaymentMethod;
 }
 
 export class UpdateAppointmentStatusDto {

@@ -10,10 +10,11 @@ import Stripe from 'stripe';
 import { Payment, PaymentStatus } from './entities/payment.entity';
 import {
   InitiatePaymentDto,
-  ConfirmPaymentDto,
   PaymentProvider,
 } from './dto/payment.dto';
 import { AppointmentsService } from '../appointments/appointments.service';
+import { BarbershopsService } from '../barbershops/barbershops.service';
+import { PaymentMethod } from '../appointments/enums/payment-method.enum';
 
 @Injectable()
 export class PaymentsService {
@@ -24,6 +25,7 @@ export class PaymentsService {
     @InjectRepository(Payment)
     private readonly paymentsRepository: Repository<Payment>,
     private readonly appointmentsService: AppointmentsService,
+    private readonly barbershopsService: BarbershopsService,
     private readonly configService: ConfigService,
   ) {
     this.stripe = new Stripe(
@@ -33,9 +35,16 @@ export class PaymentsService {
 
   async initiatePayment(userId: string, dto: InitiatePaymentDto) {
     const appointment = await this.appointmentsService.findOne(dto.appointmentId);
+    const barbershop = await this.barbershopsService.findOne(appointment.barbershopId);
+    const paymentSettings = this.barbershopsService.getPaymentSettings(barbershop);
 
     if (appointment.customerId !== userId) {
       throw new BadRequestException('This is not your appointment');
+    }
+
+    const selectedMethod = dto.provider as unknown as PaymentMethod;
+    if (!paymentSettings.acceptedMethods.includes(selectedMethod)) {
+      throw new BadRequestException('This payment method is not enabled for this barbershop');
     }
 
     switch (dto.provider) {
@@ -45,7 +54,9 @@ export class PaymentsService {
         return this.initiateMercadoPagoPayment(userId, appointment);
       case PaymentProvider.YAPE:
       case PaymentProvider.PLIN:
-        return this.initiateManualPayment(userId, appointment, dto.provider);
+        return this.initiateManualPayment(userId, appointment, dto.provider, paymentSettings);
+      case PaymentProvider.CASH:
+        return this.initiateCashPayment(userId, appointment, paymentSettings);
       default:
         throw new BadRequestException('Payment provider not supported');
     }
@@ -155,7 +166,21 @@ export class PaymentsService {
     userId: string,
     appointment: any,
     provider: string,
+    paymentSettings: {
+      yapeNumber?: string;
+      plinNumber?: string;
+      settlementAccount?: string;
+    },
   ) {
+    const destination = {
+      yape: paymentSettings.yapeNumber,
+      plin: paymentSettings.plinNumber,
+    }[provider.toLowerCase()];
+
+    if (!destination) {
+      throw new BadRequestException(`No destination configured for ${provider.toUpperCase()}`);
+    }
+
     const payment = this.paymentsRepository.create({
       appointmentId: appointment.id,
       userId,
@@ -170,10 +195,53 @@ export class PaymentsService {
       provider,
       message: `Please complete payment via ${provider.toUpperCase()}`,
       amount: appointment.price,
+      destination,
       instructions: {
-        yape: 'Envía el monto al número 987654321 y envía captura al WhatsApp',
-        plin: 'Envía el monto al número 987654321 y envía captura al WhatsApp',
+        yape: `Envia el monto a ${destination} y comparte el comprobante para confirmar la reserva.`,
+        plin: `Envia el monto a ${destination} y comparte el comprobante para confirmar la reserva.`,
       }[provider.toLowerCase()],
+      settlementAccount: paymentSettings.settlementAccount ?? null,
+    };
+  }
+
+  private async initiateCashPayment(
+    userId: string,
+    appointment: any,
+    paymentSettings: {
+      cashEnabled: boolean;
+      cashInstructions?: string;
+      settlementAccount?: string;
+    },
+  ) {
+    if (!paymentSettings.cashEnabled) {
+      throw new BadRequestException('Cash payments are disabled for this barbershop');
+    }
+
+    const payment = this.paymentsRepository.create({
+      appointmentId: appointment.id,
+      userId,
+      amount: appointment.price,
+      currency: 'PEN',
+      provider: PaymentProvider.CASH,
+      status: PaymentStatus.PENDING,
+      metadata: { payAtShop: true },
+    });
+    await this.paymentsRepository.save(payment);
+
+    await this.appointmentsService.confirm(
+      appointment.id,
+      `cash-${Date.now()}`,
+      PaymentProvider.CASH,
+    );
+
+    return {
+      provider: PaymentProvider.CASH,
+      amount: appointment.price,
+      message: 'Appointment confirmed. Payment will be collected in cash at the barbershop.',
+      instructions:
+        paymentSettings.cashInstructions ??
+        'Paga en efectivo al llegar y valida el pago con el barbero o en caja.',
+      settlementAccount: paymentSettings.settlementAccount ?? null,
     };
   }
 

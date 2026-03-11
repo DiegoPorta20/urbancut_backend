@@ -3,13 +3,14 @@ import {
   Post,
   Body,
   Get,
+  Query,
   UseGuards,
   Req,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import {
   RegisterDto,
@@ -17,6 +18,7 @@ import {
   ForgotPasswordDto,
   ResetPasswordDto,
   RefreshTokenDto,
+  BarberSetupPasswordDto,
 } from './dto/auth.dto';
 import { Public } from '../../core/decorators/public.decorator';
 import { CurrentUser } from '../../core/decorators/current-user.decorator';
@@ -91,5 +93,21 @@ export class AuthController {
   resetPassword(@Body() dto: ResetPasswordDto) {
     // TODO: verify token and update password
     return { message: 'Password reset successfully.' };
+  }
+
+  @Post('barber-setup-password')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Barber sets password for first login' })
+  barberSetupPassword(@Body() dto: BarberSetupPasswordDto) {
+    return this.authService.barberSetupPassword(dto);
+  }
+
+  @Get('barber-setup-status')
+  @Public()
+  @ApiOperation({ summary: 'Check if barber needs to set up password' })
+  @ApiQuery({ name: 'email', description: 'Barber email address' })
+  checkBarberSetupStatus(@Query('email') email: string) {
+    return this.authService.checkBarberSetupStatus(email);
   }
 }

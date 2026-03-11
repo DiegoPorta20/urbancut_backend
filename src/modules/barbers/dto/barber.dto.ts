@@ -1,15 +1,21 @@
 import {
   IsArray,
   IsBoolean,
+  IsEmail,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
   Min,
+  IsUUID,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateBarberDto {
+  @ApiProperty({ example: 'carlos@urbancut.pe' })
+  @IsEmail()
+  email: string;
+
   @ApiProperty({ example: 'Carlos' })
   @IsString()
   @IsNotEmpty()
@@ -44,6 +50,11 @@ export class CreateBarberDto {
   @ApiPropertyOptional({ example: { start: '09:00', end: '18:00' } })
   @IsOptional()
   workingHours?: { start: string; end: string };
+
+  @ApiPropertyOptional({ example: 'uuid-of-barber-user' })
+  @IsUUID()
+  @IsOptional()
+  userId?: string;
 }
 
 export class UpdateBarberDto {
@@ -85,4 +96,9 @@ export class UpdateBarberDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ example: 'uuid-of-barber-user' })
+  @IsUUID()
+  @IsOptional()
+  userId?: string;
 }

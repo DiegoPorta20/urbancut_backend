@@ -4,9 +4,10 @@ import { PaymentsService } from './payments.service';
 import { PaymentsController } from './payments.controller';
 import { Payment } from './entities/payment.entity';
 import { AppointmentsModule } from '../appointments/appointments.module';
+import { BarbershopsModule } from '../barbershops/barbershops.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Payment]), AppointmentsModule],
+  imports: [TypeOrmModule.forFeature([Payment]), AppointmentsModule, BarbershopsModule],
   controllers: [PaymentsController],
   providers: [PaymentsService],
   exports: [PaymentsService],

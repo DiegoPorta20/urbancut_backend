@@ -1,4 +1,5 @@
 import {
+  IsArray,
   IsBoolean,
   IsNotEmpty,
   IsNumber,
@@ -6,6 +7,7 @@ import {
   IsPositive,
   IsString,
   Min,
+  IsUUID,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -39,6 +41,12 @@ export class CreateServiceDto {
   @IsString()
   @IsOptional()
   imageUrl?: string;
+
+  @ApiPropertyOptional({ example: ['uuid-barber-1', 'uuid-barber-2'] })
+  @IsArray()
+  @IsUUID('4', { each: true })
+  @IsOptional()
+  assignedBarberIds?: string[];
 }
 
 export class UpdateServiceDto {
@@ -72,4 +80,10 @@ export class UpdateServiceDto {
   @IsString()
   @IsOptional()
   category?: string;
+
+  @ApiPropertyOptional({ example: ['uuid-barber-1', 'uuid-barber-2'] })
+  @IsArray()
+  @IsUUID('4', { each: true })
+  @IsOptional()
+  assignedBarberIds?: string[];
 }

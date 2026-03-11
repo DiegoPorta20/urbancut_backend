@@ -3,6 +3,7 @@ import {
   UnauthorizedException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -12,6 +13,7 @@ import {
   LoginDto,
   AuthResponseDto,
   RefreshTokenDto,
+  BarberSetupPasswordDto,
 } from './dto/auth.dto';
 import { User } from '../users/entities/user.entity';
 
@@ -73,6 +75,51 @@ export class AuthService {
 
   async logout(userId: string): Promise<void> {
     await this.usersService.updateRefreshToken(userId, null);
+  }
+
+  async barberSetupPassword(dto: any): Promise<AuthResponseDto> {
+    const user = await this.usersService.findByEmail(dto.email);
+    if (!user) {
+      throw new UnauthorizedException('Email not found');
+    }
+    if (user.role !== 'barber') {
+      throw new ForbiddenException('This account is not a barber account');
+    }
+    if (user.password) {
+      throw new BadRequestException('Password already set. Use login instead.');
+    }
+    
+    // Update password
+    user.password = dto.password;
+    await this.usersService.update(user.id, user);
+    
+    // Generate auth response
+    await this.usersService.updateLastLogin(user.id);
+    return this.generateAuthResponse(user);
+  }
+
+  async checkBarberSetupStatus(email: string): Promise<{ setupRequired: boolean; message: string }> {
+    const user = await this.usersService.findByEmail(email);
+    if (!user) {
+      throw new UnauthorizedException('Email not found');
+    }
+    if (user.role !== 'barber') {
+      throw new ForbiddenException('This account is not a barber account');
+    }
+
+    // If no password, setup is required
+    if (!user.password) {
+      return {
+        setupRequired: true,
+        message: 'Please set your password to continue',
+      };
+    }
+
+    // Password is set, user can login normally
+    return {
+      setupRequired: false,
+      message: 'You can login with your credentials',
+    };
   }
 
   private generateAccessToken(user: User): string {

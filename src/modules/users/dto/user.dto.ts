@@ -25,10 +25,11 @@ export class CreateUserDto {
   @IsEmail()
   email: string;
 
-  @ApiProperty({ example: 'SecurePass123!' })
+  @ApiPropertyOptional({ example: 'SecurePass123!' })
   @IsString()
   @MinLength(8)
-  password: string;
+  @IsOptional()
+  password?: string | null;
 
   @ApiPropertyOptional({ enum: UserRole, default: UserRole.CUSTOMER })
   @IsEnum(UserRole)

@@ -81,6 +81,17 @@ export class RefreshTokenDto {
   refreshToken: string;
 }
 
+export class BarberSetupPasswordDto {
+  @ApiProperty({ example: 'carlos@urbancut.pe', description: 'Email used during barber creation' })
+  @IsEmail()
+  email: string;
+
+  @ApiProperty({ example: 'SecurePass123!', minLength: 8, description: 'Password to set and login with' })
+  @IsString()
+  @MinLength(8)
+  password: string;
+}
+
 export class AuthResponseDto {
   accessToken: string;
   refreshToken: string;
